@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Block Logic Game</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f3; color: #1a1a1a; min-height: 100vh; display: flex; justify-content: center; padding: 2rem 1rem; }
+  #game-root { width: 100%; max-width: 720px; }
+  #header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 8px; }
+  #title { font-size: 22px; font-weight: 600; color: #1a1a1a; letter-spacing: -0.02em; }
+  #stats { display: flex; gap: 10px; }
+  .stat-pill { font-size: 13px; color: #666; background: #fff; border: 1px solid #e0e0d8; border-radius: 20px; padding: 4px 12px; }
+  .stat-pill span { font-weight: 600; color: #1a1a1a; }
+  #progress-dots { display: flex; gap: 6px; margin-bottom: 1rem; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #e0e0d8; border: 1px solid #ccc; transition: background 0.2s; }
+  .dot.done { background: #1D9E75; border-color: #1D9E75; }
+  .dot.active { background: #378ADD; border-color: #378ADD; }
+  #level-bar { background: #fff; border: 1px solid #e0e0d8; border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  #level-title { font-size: 15px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; }
+  #level-desc { font-size: 13px; color: #666; }
+  #game-area { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+  .panel { flex: 1; min-width: 200px; background: #fff; border: 1px solid #e0e0d8; border-radius: 12px; padding: 1rem; }
+  .panel-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #999; margin-bottom: 0.75rem; }
+  #source-stack, #target-zone { min-height: 160px; display: flex; flex-direction: column; gap: 6px; }
+  .block { border-radius: 8px; padding: 10px 14px; cursor: grab; font-size: 14px; font-weight: 500; user-select: none; transition: transform 0.12s, opacity 0.12s; border: 1px solid transparent; display: flex; align-items: center; gap: 8px; }
+  .block:hover { transform: translateX(3px); }
+  .block.dragging { opacity: 0.35; cursor: grabbing; }
+  .block.wrong { border-color: #E24B4A !important; animation: shake 0.3s; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  .block-icon { font-size: 15px; }
+  .drop-slot { border: 1.5px dashed #ccc; border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #aaa; min-height: 44px; display: flex; align-items: center; gap: 8px; transition: background 0.15s; }
+  .drop-slot.over { background: #E6F1FB; border-color: #378ADD; color: #185FA5; }
+  .drop-slot.filled { border-style: solid; }
+  #feedback { min-height: 44px; border-radius: 8px; padding: 10px 14px; font-size: 14px; margin-bottom: 0.75rem; display: none; align-items: center; gap: 8px; }
+  #feedback.show { display: flex; }
+  #feedback.success { background: #E1F5EE; color: #0F6E56; border: 1px solid #5DCAA5; }
+  #feedback.error { background: #FCEBEB; color: #A32D2D; border: 1px solid #F09595; }
+  #btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 2rem; }
+  button { font-family: inherit; font-size: 14px; padding: 9px 18px; border-radius: 8px; cursor: pointer; transition: background 0.12s, transform 0.1s; }
+  button:active { transform: scale(0.97); }
+  #btn-check { background: #1a1a1a; color: #fff; border: none; font-weight: 600; }
+  #btn-check:hover { background: #333; }
+  #btn-reset { background: transparent; color: #666; border: 1px solid #ccc; }
+  #btn-reset:hover { background: #f5f5f3; }
+  #btn-next { background: #1D9E75; color: #fff; border: none; font-weight: 600; display: none; }
+  #btn-next:hover { background: #0F6E56; }
+  #win-screen { display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4rem 1rem; gap: 1rem; background: #fff; border: 1px solid #e0e0d8; border-radius: 16px; }
+  #win-screen.show { display: flex; }
+  #win-icon { font-size: 48px; }
+  #win-title { font-size: 24px; font-weight: 700; color: #1a1a1a; }
+  #win-sub { font-size: 15px; color: #666; }
+  #btn-restart { background: #1a1a1a; color: #fff; border: none; font-weight: 600; padding: 11px 28px; font-size: 15px; border-radius: 8px; cursor: pointer; margin-top: 0.5rem; }
+  #btn-restart:hover { background: #333; }
+</style>
+</head>
+<body>
+<div id="game-root">
+  <div id="header">
+    <div id="title">Block Logic</div>
+    <div id="stats">
+      <div class="stat-pill">Level <span id="level-num">1</span></div>
+      <div class="stat-pill">Score <span id="score-val">0</span></div>
+      <div class="stat-pill">Moves <span id="moves-val">0</span></div>
+    </div>
+  </div>
+
+  <div id="progress-dots"></div>
+
+  <div id="level-bar">
+    <div id="level-title">Loading...</div>
+    <div id="level-desc"></div>
+  </div>
+
+  <div id="game-area">
+    <div class="panel">
+      <div class="panel-label">Blocks</div>
+      <div id="source-stack"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-label">Arrange here</div>
+      <div id="target-zone"></div>
+    </div>
+  </div>
+
+  <div id="feedback"></div>
+
+  <div id="btn-row">
+    <button id="btn-check">Check answer</button>
+    <button id="btn-reset">Reset</button>
+    <button id="btn-next">Next level →</button>
+  </div>
+
+  <div id="win-screen">
+    <div id="win-icon">🏆</div>
+    <div id="win-title">All levels complete!</div>
+    <div id="win-sub"></div>
+    <button id="btn-restart">Play again</button>
+  </div>
+</div>
+
+<script>
+const LEVELS = [
+  {
+    title: "Sort smallest to largest",
+    desc: "Drag the number blocks into the correct order — smallest on top.",
+    blocks: [
+      { id:"b1", label:"12", icon:"🔷", value:12 },
+      { id:"b2", label:"3",  icon:"🔷", value:3  },
+      { id:"b3", label:"27", icon:"🔷", value:27 },
+      { id:"b4", label:"8",  icon:"🔷", value:8  },
+    ],
+    answer: ["b2","b4","b1","b3"],
+    colors: ["#E6F1FB","#B5D4F4","#85B7EB","#378ADD"],
+    textColors: ["#0C447C","#0C447C","#042C53","#042C53"],
+  },
+  {
+    title: "Build the sequence: +3 each time",
+    desc: "Arrange the blocks so each number is exactly 3 more than the one above it.",
+    blocks: [
+      { id:"b1", label:"9",  icon:"🟣", value:9  },
+      { id:"b2", label:"15", icon:"🟣", value:15 },
+      { id:"b3", label:"3",  icon:"🟣", value:3  },
+      { id:"b4", label:"12", icon:"🟣", value:12 },
+      { id:"b5", label:"6",  icon:"🟣", value:6  },
+    ],
+    answer: ["b3","b5","b1","b4","b2"],
+    colors: ["#EEEDFE","#CECBF6","#AFA9EC","#7F77DD","#534AB7"],
+    textColors: ["#3C3489","#3C3489","#3C3489","#26215C","#26215C"],
+  },
+  {
+    title: "Order by word length",
+    desc: "Sort the word blocks from shortest to longest word.",
+    blocks: [
+      { id:"b1", label:"elephant",  icon:"📦", value:8 },
+      { id:"b2", label:"cat",       icon:"📦", value:3 },
+      { id:"b3", label:"butterfly", icon:"📦", value:9 },
+      { id:"b4", label:"moon",      icon:"📦", value:4 },
+      { id:"b5", label:"river",     icon:"📦", value:5 },
+    ],
+    answer: ["b2","b4","b5","b1","b3"],
+    colors: ["#E1F5EE","#9FE1CB","#5DCAA5","#1D9E75","#0F6E56"],
+    textColors: ["#085041","#085041","#04342C","#04342C","#04342C"],
+  },
+  {
+    title: "Priority queue: urgency order",
+    desc: "Sort tasks by urgency — Critical → High → Medium → Low.",
+    blocks: [
+      { id:"b1", label:"Medium: Review docs",   icon:"🟡", value:2 },
+      { id:"b2", label:"Low: Clean inbox",       icon:"🟢", value:1 },
+      { id:"b3", label:"Critical: Fix bug #301", icon:"🔴", value:4 },
+      { id:"b4", label:"High: Deploy hotfix",    icon:"🟠", value:3 },
+    ],
+    answer: ["b3","b4","b1","b2"],
+    colors: ["#FAECE7","#F5C4B3","#F0997B","#D85A30"],
+    textColors: ["#993C1D","#993C1D","#712B13","#4A1B0C"],
+  },
+  {
+    title: "Stack the if-else logic",
+    desc: "Arrange these code blocks to form valid if-else logic — condition first, then body, then else.",
+    blocks: [
+      { id:"b1", label:"else { giveDiscount() }",  icon:"</>", value:4 },
+      { id:"b2", label:"if (age >= 18)",            icon:"</>", value:1 },
+      { id:"b3", label:"else if (age >= 13)",       icon:"</>", value:2 },
+      { id:"b4", label:"{ chargeFullPrice() }",     icon:"</>", value:3 },
+    ],
+    answer: ["b2","b3","b4","b1"],
+    colors: ["#F1EFE8","#D3D1C7","#B4B2A9","#888780"],
+    textColors: ["#5F5E5A","#5F5E5A","#444441","#2C2C2A"],
+  },
+];
+
+let current = 0, score = 0, moves = 0;
+let arrangement = [];
+let sourceIds = [];
+let dragSrc = null;
+
+function getLevel() { return LEVELS[current]; }
+
+function buildDots() {
+  const d = document.getElementById("progress-dots");
+  d.innerHTML = "";
+  LEVELS.forEach((_, i) => {
+    const dot = document.createElement("div");
+    dot.className = "dot" + (i < current ? " done" : i === current ? " active" : "");
+    d.appendChild(dot);
+  });
+}
+
+function blockStyle(colorIdx) {
+  const lvl = getLevel();
+  const idx = Math.min(colorIdx, lvl.colors.length - 1);
+  return `background:${lvl.colors[idx]};color:${lvl.textColors[idx]};`;
+}
+
+function addDragListeners(el) {
+  el.addEventListener("dragstart", e => {
+    el.classList.add("dragging");
+    dragSrc = { id: el.dataset.id, from: el.dataset.src, idx: parseInt(el.dataset.idx) || 0 };
+    e.dataTransfer.effectAllowed = "move";
+  });
+  el.addEventListener("dragend", () => el.classList.remove("dragging"));
+
+  if (el.dataset.src === "target") {
+    el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("over"));
+    el.addEventListener("drop", e => {
+      e.preventDefault();
+      el.classList.remove("over");
+      if (!dragSrc) return;
+      const targetIdx = parseInt(el.dataset.idx);
+      const { id, from, idx: srcIdx } = dragSrc;
+      if (from === "source") {
+        sourceIds = sourceIds.filter(x => x !== id);
+        arrangement.splice(targetIdx, 0, id);
+      } else {
+        arrangement.splice(srcIdx, 1);
+        const newIdx = arrangement.indexOf(el.dataset.id);
+        arrangement.splice(newIdx >= 0 ? newIdx : targetIdx, 0, id);
+      }
+      moves++;
+      refreshAll();
+    });
+  }
+}
+
+function renderSource() {
+  const lvl = getLevel();
+  const container = document.getElementById("source-stack");
+  container.innerHTML = "";
+  sourceIds.forEach((id, i) => {
+    const blk = lvl.blocks.find(b => b.id === id);
+    if (!blk) return;
+    const div = document.createElement("div");
+    div.className = "block";
+    div.draggable = true;
+    div.dataset.id = id;
+    div.dataset.src = "source";
+    div.style.cssText = blockStyle(i);
+    div.innerHTML = `<span class="block-icon">${blk.icon}</span><span>${blk.label}</span>`;
+    addDragListeners(div);
+    container.appendChild(div);
+  });
+}
+
+function renderTarget() {
+  const lvl = getLevel();
+  const container = document.getElementById("target-zone");
+  container.innerHTML = "";
+  arrangement.forEach((id, i) => {
+    const blk = lvl.blocks.find(b => b.id === id);
+    if (!blk) return;
+    const div = document.createElement("div");
+    div.className = "block drop-slot filled";
+    div.draggable = true;
+    div.dataset.id = id;
+    div.dataset.src = "target";
+    div.dataset.idx = i;
+    div.style.cssText = blockStyle(lvl.answer.indexOf(id));
+    div.innerHTML = `<span class="block-icon">${blk.icon}</span><span>${blk.label}</span>`;
+    addDragListeners(div);
+    container.appendChild(div);
+  });
+
+  if (arrangement.length < lvl.blocks.length) {
+    const empty = document.createElement("div");
+    empty.className = "drop-slot";
+    empty.id = "empty-slot";
+    empty.textContent = "Drop a block here";
+    empty.addEventListener("dragover", e => { e.preventDefault(); empty.classList.add("over"); });
+    empty.addEventListener("dragleave", () => empty.classList.remove("over"));
+    empty.addEventListener("drop", e => {
+      e.preventDefault();
+      empty.classList.remove("over");
+      if (!dragSrc) return;
+      const { id, from, idx } = dragSrc;
+      if (from === "source") {
+        sourceIds = sourceIds.filter(x => x !== id);
+        arrangement.push(id);
+      } else {
+        arrangement.splice(idx, 1);
+        arrangement.push(id);
+      }
+      moves++;
+      refreshAll();
+    });
+    container.appendChild(empty);
+  }
+}
+
+function refreshAll() {
+  document.getElementById("moves-val").textContent = moves;
+  document.getElementById("btn-next").style.display = "none";
+  hideFeedback();
+  renderSource();
+  renderTarget();
+}
+
+function showFeedback(type, msg) {
+  const el = document.getElementById("feedback");
+  el.className = "show " + type;
+  el.textContent = msg;
+}
+
+function hideFeedback() {
+  document.getElementById("feedback").className = "";
+}
+
+function checkAnswer() {
+  const lvl = getLevel();
+  if (arrangement.length < lvl.blocks.length) {
+    showFeedback("error", "Place all blocks before checking!");
+    return;
+  }
+  const correct = lvl.answer.every((id, i) => arrangement[i] === id);
+  if (correct) {
+    const pts = Math.max(10, 50 - moves * 3);
+    score += pts;
+    document.getElementById("score-val").textContent = score;
+    showFeedback("success", `Correct! +${pts} points — well done!`);
+    document.getElementById("btn-next").style.display = "inline-block";
+  } else {
+    showFeedback("error", "Not quite — try rearranging the blocks.");
+    document.querySelectorAll("[data-src='target']").forEach(el => {
+      el.classList.add("wrong");
+      setTimeout(() => el.classList.remove("wrong"), 400);
+    });
+  }
+}
+
+function resetLevel() {
+  const lvl = getLevel();
+  sourceIds = [...lvl.blocks].sort(() => Math.random() - 0.5).map(b => b.id);
+  arrangement = [];
+  moves = 0;
+  document.getElementById("moves-val").textContent = "0";
+  document.getElementById("btn-next").style.display = "none";
+  hideFeedback();
+  renderSource();
+  renderTarget();
+}
+
+function loadLevel() {
+  const lvl = getLevel();
+  document.getElementById("level-num").textContent = current + 1;
+  document.getElementById("level-title").textContent = lvl.title;
+  document.getElementById("level-desc").textContent = lvl.desc;
+  buildDots();
+  resetLevel();
+}
+
+function nextLevel() {
+  current++;
+  if (current >= LEVELS.length) {
+    document.getElementById("game-area").style.display = "none";
+    document.getElementById("feedback").className = "";
+    document.getElementById("btn-row").style.display = "none";
+    document.getElementById("level-bar").style.display = "none";
+    document.getElementById("progress-dots").style.display = "none";
+    const ws = document.getElementById("win-screen");
+    ws.className = "show";
+    document.getElementById("win-sub").textContent =
+      `You scored ${score} points across ${LEVELS.length} levels!`;
+    return;
+  }
+  loadLevel();
+}
+
+function restart() {
+  current = 0; score = 0; moves = 0;
+  document.getElementById("score-val").textContent = "0";
+  document.getElementById("game-area").style.display = "flex";
+  document.getElementById("btn-row").style.display = "flex";
+  document.getElementById("level-bar").style.display = "block";
+  document.getElementById("progress-dots").style.display = "flex";
+  document.getElementById("win-screen").className = "";
+  loadLevel();
+}
+
+document.getElementById("btn-check").addEventListener("click", checkAnswer);
+document.getElementById("btn-reset").addEventListener("click", resetLevel);
+document.getElementById("btn-next").addEventListener("click", nextLevel);
+document.getElementById("btn-restart").addEventListener("click", restart);
+
+loadLevel();
+</script>
+</body>
+</html>
